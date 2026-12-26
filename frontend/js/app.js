@@ -2649,11 +2649,28 @@
   }
 
   async function pollHealthAndInit() {
-    // 启动瞬间立即加载本地语言包，绝不闪现原始 i18n 键名
+    // 毫秒级先从外壳拿到本地外观与未激活状态提示，消除首帧字号跳动与「未激活」延迟闪现
+    const conn = await window.LocalAPI.initConnection();
+    if (conn) {
+      if (conn.initialFontSize >= 13 && conn.initialFontSize <= 20) {
+        state.settings.font_size = conn.initialFontSize;
+      }
+      if (conn.initialTheme === "light" || conn.initialTheme === "dark" || conn.initialTheme === "system") {
+        state.settings.theme = conn.initialTheme;
+      }
+      if (conn.initialUiLanguage) {
+        state.settings.ui_language = conn.initialUiLanguage;
+      }
+      if (conn.hasLicenseKey === false) {
+        state.actChecked = true;
+        state.activated = false;
+      }
+    }
+    // 启动瞬间立即加载本地语言包并应用字号/主题，绝不闪现原始 i18n 键名或 16px→15px 缩放
     await window.I18N.loadLocale(state.settings.ui_language || window.I18N.detectSystemLanguage());
+    updateThemeAndFont();
     state.health = "loading";
     renderWorkspace();
-    const conn = await window.LocalAPI.initConnection();
     // 窗口刚打开即刻展示首次引导（由外壳毫秒级读取本地配置，不等 Python 解压与模型加载）
     if (conn && conn.shouldShowOnboard) {
       $("onboardModal").classList.remove("hidden");
@@ -3138,6 +3155,7 @@
     });
     $("btnProofEdit").addEventListener("click", () => {
       if (!state.doc) return;
+      const prevScroll = $("proofRender").scrollTop;
       pushUndo();
       const text = (state.doc.blocks || [])
         .map((b) => String(b.raw_text || ""))
@@ -3149,9 +3167,12 @@
       state.ignoredIds.clear();
       state.resolvedIds.clear();
       state.activeItemId = null;
-      $("proofEditor").value = text;
+      const editor = $("proofEditor");
+      editor.value = text;
       renderWorkspace();
-      $("proofEditor").focus();
+      editor.setSelectionRange(0, 0);
+      editor.focus({ preventScroll: true });
+      editor.scrollTop = prevScroll;
     });
 
     ["proofRender", "srcRender", "tgtRender"].forEach((pid) => {

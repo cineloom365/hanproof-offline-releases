@@ -13,10 +13,22 @@ use std::os::windows::process::CommandExt;
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+struct InitialUiState {
+    should_show_onboard: bool,
+    has_license_key: bool,
+    initial_font_size: u32,
+    initial_theme: String,
+    initial_ui_language: String,
+}
+
 struct SidecarState {
     port: u16,
     token: String,
     should_show_onboard: bool,
+    has_license_key: bool,
+    initial_font_size: u32,
+    initial_theme: String,
+    initial_ui_language: String,
     child: Mutex<Option<Child>>,
 }
 
@@ -25,17 +37,28 @@ struct BackendInfo {
     port: u16,
     token: String,
     should_show_onboard: bool,
+    has_license_key: bool,
+    initial_font_size: u32,
+    initial_theme: String,
+    initial_ui_language: String,
 }
 
-fn read_initial_onboard_needed(data_dir: &PathBuf) -> bool {
+fn read_initial_ui_state(data_dir: &PathBuf) -> InitialUiState {
+    let default_state = InitialUiState {
+        should_show_onboard: true,
+        has_license_key: false,
+        initial_font_size: 15,
+        initial_theme: "system".to_string(),
+        initial_ui_language: String::new(),
+    };
     let cfg_path = data_dir.join("config.json");
     let raw = match std::fs::read_to_string(&cfg_path) {
         Ok(s) => s,
-        Err(_) => return true,
+        Err(_) => return default_state,
     };
     let val: serde_json::Value = match serde_json::from_str(&raw) {
         Ok(v) => v,
-        Err(_) => return true,
+        Err(_) => return default_state,
     };
     let act = val.get("activation");
     let key = act
@@ -47,7 +70,40 @@ fn read_initial_onboard_needed(data_dir: &PathBuf) -> bool {
         .and_then(|a| a.get("skip_prompt_dismissed"))
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    key.is_empty() && !dismissed
+    let settings = val.get("app_settings");
+    let font_size = settings
+        .and_then(|s| s.get("font_size"))
+        .and_then(|v| v.as_u64())
+        .map(|n| n.clamp(13, 20) as u32)
+        .unwrap_or(15);
+    let theme = match settings
+        .and_then(|s| s.get("theme"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("system")
+    {
+        "light" => "light",
+        "dark" => "dark",
+        _ => "system",
+    }
+    .to_string();
+    let ui_language = match settings
+        .and_then(|s| s.get("ui_language"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+    {
+        "zh-CN" => "zh-CN",
+        "zh-TW" => "zh-TW",
+        "zh-HK" => "zh-HK",
+        _ => "",
+    }
+    .to_string();
+    InitialUiState {
+        should_show_onboard: key.is_empty() && !dismissed,
+        has_license_key: !key.is_empty(),
+        initial_font_size: font_size,
+        initial_theme: theme,
+        initial_ui_language: ui_language,
+    }
 }
 
 fn resolve_default_data_dir() -> PathBuf {
@@ -235,6 +291,10 @@ fn get_backend_info(state: State<'_, SidecarState>) -> BackendInfo {
         port: state.port,
         token: state.token.clone(),
         should_show_onboard: state.should_show_onboard,
+        has_license_key: state.has_license_key,
+        initial_font_size: state.initial_font_size,
+        initial_theme: state.initial_theme.clone(),
+        initial_ui_language: state.initial_ui_language.clone(),
     }
 }
 
@@ -485,14 +545,18 @@ fn main() {
 
     let port = find_free_port();
     let token = generate_session_token();
-    let should_show_onboard = read_initial_onboard_needed(&data_dir);
+    let init_ui = read_initial_ui_state(&data_dir);
     let child = spawn_sidecar(port, &token);
 
     let app = tauri::Builder::default()
         .manage(SidecarState {
             port,
             token,
-            should_show_onboard,
+            should_show_onboard: init_ui.should_show_onboard,
+            has_license_key: init_ui.has_license_key,
+            initial_font_size: init_ui.initial_font_size,
+            initial_theme: init_ui.initial_theme,
+            initial_ui_language: init_ui.initial_ui_language,
             child: Mutex::new(child),
         })
         .setup(|app| {

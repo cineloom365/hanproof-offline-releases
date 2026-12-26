@@ -13,7 +13,15 @@
         if (info && info.port) {
           baseUrl = `http://127.0.0.1:${info.port}`;
           sessionToken = info.token || "";
-          return { baseUrl, sessionToken, shouldShowOnboard: Boolean(info.should_show_onboard) };
+          return {
+            baseUrl,
+            sessionToken,
+            shouldShowOnboard: Boolean(info.should_show_onboard),
+            hasLicenseKey: Boolean(info.has_license_key),
+            initialFontSize: Number(info.initial_font_size) || 15,
+            initialTheme: String(info.initial_theme || "system"),
+            initialUiLanguage: String(info.initial_ui_language || ""),
+          };
         }
       } catch (_err) {
         // 忽略并走本地参数兜底
