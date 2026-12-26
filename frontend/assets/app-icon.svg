@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="skyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#0369A1"/>
+    </linearGradient>
+    <mask id="nibCutout">
+      <rect width="1024" height="1024" fill="white"/>
+      <!-- 笔尖中缝与圆孔（镂空透出渐变背景） -->
+      <rect x="444" y="458" width="24" height="270" fill="black"/>
+      <circle cx="456" cy="458" r="42" fill="black"/>
+      <!-- 笔尖底部简洁横线分隔 -->
+    </mask>
+  </defs>
+  <!-- 预留约 8% 透明外边距（82px）的圆角超椭圆底板 -->
+  <rect x="82" y="82" width="860" height="860" rx="196" ry="196" fill="url(#skyGrad)"/>
+  <!-- 纯白实心钢笔笔尖（向下收尖，对齐文档图 1-1） -->
+  <g mask="url(#nibCutout)">
+    <path d="M312 246 L600 246 L640 318 L456 728 L272 318 Z" fill="#FFFFFF"/>
+  </g>
+  <!-- 笔尖肩部简洁衬条 -->
+  <rect x="330" y="210" width="252" height="24" rx="12" fill="#FFFFFF"/>
+  <!-- 右侧高对比校对对勾（带轻微负形描边防粘连） -->
+  <path d="M510 618 L602 710 L790 456" fill="none" stroke="#0377B5" stroke-width="96" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M510 618 L602 710 L790 456" fill="none" stroke="#FFFFFF" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

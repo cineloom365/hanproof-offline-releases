@@ -1,0 +1,8 @@
+# 运行时核心依赖（Python 3.11+ / 已在 3.13.11 验证通过）
+fastapi==0.168.4
+uvicorn==0.58.0
+onnxruntime==1.32.0
+opencc-python-reimplemented==0.1.7
+markdown-it-py==4.4.0
+python-docx==1.2.0
+charset-normalizer==3.5.3

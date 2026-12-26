@@ -1,0 +1,7 @@
+﻿《简校·离线版》软件许可协议与开源声明（EULA & Open Source Notices）
+
+一、使用授权：《简校·离线版》为纯离线桌面写作辅助工具，免费授权个人及商业用户用于中文错别字校对、HTML 清洗与双向简繁互转（并支持可选本地 .gguf 增强模型）。用户可自由使用全部核心功能，也可通过作者博客（cineloom365.com）免费获取离线激活码以去除界面「未激活」提示。
+
+二、第三方开源组件致谢：本软件集成并遵循以下优秀开源项目协议——Tauri（MIT / Apache-2.0）、ONNX Runtime（MIT）、MacBERT4CSC（Apache-2.0）、llama.cpp（MIT）、OpenCC（Apache-2.0）、FastAPI（MIT）、markdown-it-py（MIT）、python-docx（MIT）、charset-normalizer（MIT）。完整开源许可文本随安装目录 LICENSE 文件附带。
+
+三、免责声明：AI 检错与简繁转换结果仅供参考，重要出版物、法律合同及公文请务必人工终审；软件默认采用非破坏性“另存为”方式导出（Word 文档默认以原生批注保存），请妥善保管原稿。

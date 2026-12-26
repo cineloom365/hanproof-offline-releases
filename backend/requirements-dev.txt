@@ -1,0 +1,12 @@
+# 开发、打包、测试与模型导出依赖（不在客户端运行时引入）
+-r requirements.txt
+
+pyinstaller==6.22.3
+pytest==9.2.0
+httpx==0.29.0
+pillow==13.0.0
+
+# 一次性模型导出与量化（CPU 版 torch 需从 https://download.pytorch.org/whl/cpu 安装）
+torch==2.16.0+cpu
+transformers==5.27.1
+onnx==1.24.0

@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "最小权限默认能力集（仅本地窗口，绝不放开外部 WebView 联网能力）",
+  "windows": ["main"],
+  "permissions": [
+    "core:default"
+  ]
+}

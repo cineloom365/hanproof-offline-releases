@@ -1,0 +1,44 @@
+# 虚拟环境与本机缓存（全部收口于工作文件夹）
+.venv/
+cache/
+tools/
+
+# 模型权重与离线增强包（严禁入库）
+models/*
+!models/.gitkeep
+*.onnx
+*.bin
+*.gguf
+*.safetensors
+
+# 本地运行数据与敏感文件（严禁入库）
+/data/
+*.db
+*.db-journal
+*.db-wal
+plain_codes*.txt
+*.docx
+*.doc
+
+# 编译产物与 Sidecar 二进制
+src-tauri/binaries/
+src-tauri/target/
+backend/build/
+backend/dist/
+backend/*.spec
+dist/
+build/
+*.exe
+*.pkg
+*.dmg
+
+# Python / IDE / 系统临时文件
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

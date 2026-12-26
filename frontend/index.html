@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="system">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>简校·离线版</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 极简主工具栏（纯中文、零前缀） -->
+    <nav class="toolbar">
+      <div class="toolbar-left toolbar-nav-left">
+        <div class="mode-switch" role="tablist">
+          <button class="mode-btn active" data-mode="proofread" data-i18n="mode_proofread">简中校对</button>
+          <button class="mode-btn" data-mode="format" data-i18n="mode_format">HTML 清洗</button>
+          <button class="mode-btn" data-mode="convert" data-i18n="mode_convert">简繁互转</button>
+        </div>
+        <div id="ruleDropdownWrap" class="rule-dropdown-wrap hidden">
+          <button id="ruleTrigger" class="btn rule-trigger">
+            <span id="ruleTriggerText" data-i18n="rule_proofread">现代汉语规范</span>
+            <span>▾</span>
+          </button>
+          <div id="ruleMenu" class="rule-menu hidden"></div>
+        </div>
+      </div>
+
+      <div class="toolbar-right">
+        <button id="btnNewBlank" class="btn" data-i18n="btn_new_blank">新建空白</button>
+        <button id="btnImport" class="btn" data-i18n="btn_import">导入文件</button>
+        <button id="btnExport" class="btn" data-i18n="btn_export">导出文档</button>
+        <button id="btnSettings" class="btn" data-i18n="btn_settings">设置</button>
+      </div>
+    </nav>
+
+    <!-- 浏览器式多文档标签栏（新建空白/导入多文档互不覆盖） -->
+    <div id="docTabBar" class="doc-tab-bar" role="tablist">
+      <button type="button" id="btnTabScrollLeft" class="doc-tab-scroll" data-i18n-title="tab_scroll_left" title="向左滚动标签">‹</button>
+      <div id="docTabList" class="doc-tab-list"></div>
+      <button type="button" id="btnTabScrollRight" class="doc-tab-scroll" data-i18n-title="tab_scroll_right" title="向右滚动标签">›</button>
+      <button id="btnTabAdd" class="doc-tab-add" data-i18n-title="tab_add_title" title="新建空白标签页">+</button>
+      <div class="doc-tab-spacer"></div>
+      <button type="button" id="btnTabManage" class="doc-tab-manage" data-i18n-title="tab_manage_title" title="标签页操作">⋯</button>
+    </div>
+
+    <!-- 主工作区 -->
+    <main id="workspace" class="workspace mode-proofread">
+      <!-- 视图 A：简中校对（70 / 30） -->
+      <section id="paneProofMain" class="pane pane-proof-main">
+        <div class="pane-header">
+          <div class="pane-header-left">
+            <div id="proofEditTools" class="pane-header-tools">
+              <button id="btnPaste" class="btn btn-sm" data-i18n="btn_paste">粘贴</button>
+              <button id="btnCopyProof" class="btn btn-sm" data-i18n="btn_copy_all">复制全文</button>
+              <button type="button" id="btnProofEdit" class="btn btn-sm hidden" data-i18n="btn_conv_edit">编辑</button>
+            </div>
+            <div id="richHeaderHistory" class="pane-header-tools hidden">
+              <button type="button" id="btnRichUndo" class="btn btn-sm" data-i18n="fmt_undo">撤销</button>
+              <button type="button" id="btnRichRestore" class="btn btn-sm" data-i18n="fmt_restore" data-i18n-title="fmt_restore_title" title="复原到刚粘贴或导入时的原始内容">复原</button>
+            </div>
+          </div>
+          <div id="proofHeaderActions" class="pane-header-sub">
+            <button id="btnFormat" class="btn btn-sm" data-i18n="btn_format">一键排版</button>
+            <button id="btnFastProofread" class="btn btn-sm btn-fast-proofread" data-i18n="btn_fast_proofread">快速校对</button>
+            <button id="btnDeepProofread" class="btn btn-sm btn-deep-proofread" data-i18n="btn_deep_proofread">深度校对</button>
+          </div>
+          <button type="button" id="btnCleanHtml" class="btn btn-primary btn-sm hidden" data-i18n="fmt_clean_short">清洗</button>
+        </div>
+
+        <!-- 极简单行 HTML 清洗选项栏（纯离线零依赖） -->
+        <div id="richToolbar" class="rich-toolbar rich-toolbar-slim hidden">
+          <div class="rich-toolbar-row rich-toolbar-clean-row">
+            <div class="rich-clean-opts">
+              <label class="rich-inline-check">
+                <input id="chkStripLinks" type="checkbox" checked />
+                <span data-i18n="fmt_opt_strip_links">去除链接与网址</span>
+              </label>
+              <label class="rich-inline-check">
+                <input id="chkRichIndentTwo" type="checkbox" />
+                <span data-i18n="lbl_indent_two">段首空两格</span>
+              </label>
+              <label class="rich-inline-check">
+                <input id="chkKeepStruct" type="checkbox" />
+                <span data-i18n="fmt_opt_keep_struct">保留标题与加粗</span>
+              </label>
+              <button type="button" id="btnRichClearAll" class="rich-btn rich-btn-text rich-btn-danger" data-i18n="fmt_clear_all">清空</button>
+            </div>
+          </div>
+        </div>
+
+        <textarea id="proofEditor" class="editor-textarea" data-i18n-placeholder="empty_placeholder" placeholder="点击「导入文件」打开文档，或直接在此粘贴正文开始校对与双向简繁转换（全程纯离线运行）"></textarea>
+        <div id="proofRender" class="pane-body hidden"></div>
+        <div id="richEditor" class="rich-editor hidden" contenteditable="true" spellcheck="false"></div>
+        <textarea id="richHtmlSource" class="rich-html-source hidden" spellcheck="false"></textarea>
+        <div id="richPreview" class="rich-preview hidden"></div>
+
+        <!-- 富文本三视图与复制/导出栏 -->
+        <div id="richFooterBar" class="rich-footer-bar hidden">
+          <div class="mode-switch rich-view-switch" role="tablist">
+            <button type="button" class="mode-btn rich-view-btn active" data-fmt-view="visual" data-i18n="fmt_view_visual">普通</button>
+            <button type="button" class="mode-btn rich-view-btn" data-fmt-view="html" data-i18n="fmt_view_html">HTML</button>
+            <button type="button" class="mode-btn rich-view-btn" data-fmt-view="preview" data-i18n="fmt_view_preview">预览</button>
+          </div>
+          <div class="rich-footer-actions">
+            <button type="button" id="btnCopyFmt" class="btn btn-primary btn-sm" data-i18n="btn_copy">复制</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 视图 B：双向简繁（独立工作区 36 / 38 / 26） -->
+      <section id="paneSrc" class="pane pane-src hidden">
+        <div class="pane-header">
+          <span id="srcPaneTitle" data-i18n="pane_src_simp">简体原文</span>
+          <div class="pane-header-sub">
+            <span id="srcWordCount">0 字</span>
+            <button type="button" id="btnConvEdit" class="btn btn-sm hidden" data-i18n="btn_conv_edit">编辑</button>
+          </div>
+        </div>
+        <textarea id="convSrcInput" class="editor-textarea" data-i18n-placeholder="conv_placeholder" placeholder="请在此直接粘贴或输入要转换的文本，或点击左上角「导入文件」（与简中校对相互独立）"></textarea>
+        <div id="srcRender" class="pane-body hidden"></div>
+      </section>
+
+      <div id="swapDivider" class="swap-divider hidden">
+        <button id="btnSwapDir" class="swap-btn" data-i18n-title="btn_swap_dir" title="切换繁转简 / 简转繁方向">⇄</button>
+      </div>
+
+      <section id="paneTgt" class="pane pane-tgt hidden">
+        <div class="pane-header">
+          <span id="tgtPaneTitle" data-i18n="pane_tgt_simp">转换后简体</span>
+          <div class="pane-header-sub">
+            <button id="btnCopyConverted" class="btn btn-primary btn-sm" data-i18n="btn_copy">复制</button>
+          </div>
+        </div>
+        <div id="tgtRender" class="pane-body" lang="zh-CN"></div>
+      </section>
+
+      <!-- 右侧统一审校清单 -->
+      <aside class="pane pane-side">
+        <div class="pane-header">
+          <span id="sideTitle" data-i18n="pane_review_title">审校结果</span>
+          <button id="btnScanMixed" class="btn btn-sm hidden" data-i18n="btn_scan_mixed">混用检查</button>
+        </div>
+        <div id="filterPills" class="filter-pills"></div>
+        <div id="reviewList" class="review-list"></div>
+        <div class="side-footer">
+          <button id="btnSidePrimary" class="btn btn-primary" data-i18n="btn_apply_high_conf">一键接受高置信度修改</button>
+        </div>
+      </aside>
+    </main>
+
+    <!-- 底部极简状态栏（左侧字数/问题数/模型就绪与大模型名称，右侧版本号与未激活提示） -->
+    <footer class="status-bar">
+      <div class="status-left">
+        <span id="statusChars">总字数：0 字</span>
+        <span id="statusCountSep">|</span>
+        <span id="statusCount">发现 0 处疑似错误</span>
+        <span>|</span>
+        <span id="statusEnhMode" class="status-enh-mode hidden"></span>
+        <span id="statusEnhModeSep" class="hidden">|</span>
+        <span id="statusHealth" class="status-health">
+          <span id="healthDot" class="dot loading"></span>
+          <span id="healthText" data-i18n="status_loading">正在准备...</span>
+        </span>
+      </div>
+      <div id="statusRight" class="status-right">
+        <span id="statusVersion" class="status-version">v1.0.0</span>
+        <span id="statusUnactSep" class="hidden">|</span>
+        <span id="statusUnactivated" class="status-unactivated hidden" data-i18n="status_unactivated_link">未激活</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 悬浮审校气泡 -->
+  <div id="floatingBubble" class="bubble hidden"></div>
+
+  <!-- 地区规则必选弹窗 -->
+  <div id="ruleModal" class="modal-backdrop hidden">
+    <div class="modal modal-rules">
+      <div class="modal-header">
+        <span data-i18n="modal_rule_title">请选择目标转换规则（必选）</span>
+      </div>
+      <div class="modal-body">
+        <p style="margin:0 0 12px;font-size:12px;color:var(--text-muted);" data-i18n="modal_rule_sub">支持「繁转简」与「简转繁」双向预设</p>
+        <div id="ruleModalCards"></div>
+        <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px;cursor:pointer;">
+          <input type="checkbox" id="chkRememberRule" />
+          <span data-i18n="modal_rule_remember">记住我的选择，下次不再弹窗</span>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button id="btnRuleCancel" class="btn" data-i18n="modal_rule_cancel">取消（留在当前页）</button>
+        <button id="btnRuleConfirm" class="btn btn-primary" data-i18n="modal_rule_confirm">确认并开始转换</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 设置三标签弹窗（严格隐藏模型管理） -->
+  <div id="settingsModal" class="modal-backdrop hidden">
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <span data-i18n="settings_title">设置</span>
+        <button id="btnCloseSettings" class="btn btn-sm" data-i18n="close_btn">关闭</button>
+      </div>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="general" data-i18n="tab_general">常规设置</button>
+        <button class="tab-btn" data-tab="dict" data-i18n="tab_dict">词库规则</button>
+        <button class="tab-btn" data-tab="about" data-i18n="tab_about">关于软件</button>
+      </div>
+      <div class="modal-body" id="settingsBody">
+        <!-- 标签页 1：常规与外观 -->
+        <div id="tabGeneral">
+          <div class="setting-section section-divider-bottom">
+            <div class="setting-section-title" data-i18n="grp_appearance">界面外观</div>
+            <div class="setting-row no-border-bottom">
+              <span data-i18n="lbl_ui_lang">界面显示语言</span>
+              <select id="selUiLang" class="select">
+                <option value="zh-CN">简（大陆）</option>
+                <option value="zh-TW">繁（台湾）</option>
+                <option value="zh-HK">繁体（香港）</option>
+              </select>
+            </div>
+            <div class="setting-row no-border-bottom">
+              <span data-i18n="lbl_theme">主题模式</span>
+              <div class="mode-switch">
+                <button class="mode-btn theme-opt" data-theme-val="system" data-i18n="theme_system">跟随系统</button>
+                <button class="mode-btn theme-opt" data-theme-val="light" data-i18n="theme_light">浅色</button>
+                <button class="mode-btn theme-opt" data-theme-val="dark" data-i18n="theme_dark">深色</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <span data-i18n="lbl_font_size">正文字号</span>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <input id="rngFontSize" type="range" min="13" max="20" value="15" />
+                <span id="lblFontSizeVal" style="width:42px;text-align:right;">15 px</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-section">
+            <div class="setting-section-title" data-i18n="grp_export">导出与编码</div>
+            <div class="setting-row no-border-bottom">
+              <span data-i18n="lbl_preserve_eol">保持原换行符</span>
+              <input id="chkPreserveEol" type="checkbox" checked />
+            </div>
+            <div class="setting-row no-border-bottom">
+              <span data-i18n="lbl_warn_gbk">旧编码转繁体时提示升级保存</span>
+              <input id="chkWarnGbk" type="checkbox" checked />
+            </div>
+            <div class="setting-row">
+              <span data-i18n="lbl_ask_rule">每次切入简繁转换时询问规则</span>
+              <input id="chkAskRule" type="checkbox" checked />
+            </div>
+          </div>
+
+          <div class="setting-section section-divider-top">
+            <div class="setting-section-title" data-i18n="grp_enhancement">离线增强校对（可选）</div>
+            <div class="setting-row no-border-bottom">
+              <span id="enhBaseModelText" class="enh-base-text">macbert4csc-v1 · 内置基础 · 已启用</span>
+              <div class="enh-actions">
+                <button id="btnEnhOpenDir" class="btn btn-sm" data-i18n="enh_btn_open_dir">打开增强包所在文件夹</button>
+                <button id="btnEnhImport" class="btn btn-sm" data-i18n="enh_btn_import">导入增强包</button>
+              </div>
+            </div>
+            <div id="enhPackList" class="enh-pack-list"></div>
+            <div id="enhCatalogTitle" class="setting-section-title enh-catalog-title hidden" data-i18n="enh_catalog_title">可下载增强包</div>
+            <div id="enhCatalogList" class="enh-catalog-list"></div>
+            <div id="enhEmptyHint" class="setting-row enh-empty-row">
+              <span class="enh-status-text" data-i18n="enh_status_none">未导入离线增强包（不影响基础校对）</span>
+            </div>
+            <div id="enhModeRow" class="setting-row hidden">
+              <span data-i18n="enh_lbl_mode">增强校对模式</span>
+              <select id="selEnhMode" class="select">
+                <option value="verify" selected data-i18n="enh_mode_verify">仅复核疑似项（推荐，快）</option>
+                <option value="full" data-i18n="enh_mode_full">全文深度校对（最准，稍慢）</option>
+              </select>
+            </div>
+            <div class="enh-tip-row" data-i18n="enh_tip">
+              支持任意本地通用离线模型文件，导入或下载后校验完整性，仅在本机运行；可随时停用或移除。
+            </div>
+          </div>
+        </div>
+
+        <!-- 标签页 2：词库与规则 -->
+        <div id="tabDict" class="hidden">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+            <input id="dictSearch" class="input" style="flex:1;min-width:160px;" data-i18n-placeholder="dict_search_ph" placeholder="搜索词条..." />
+            <button id="btnDictImport" class="btn btn-sm" data-i18n="dict_import_json">导入本地规则文件</button>
+            <button id="btnDictExport" class="btn btn-sm" data-i18n="dict_export_json">导出本地规则备份</button>
+            <button id="btnDictReset" class="btn btn-sm" data-i18n="dict_reset">一键恢复内置默认</button>
+          </div>
+          <div class="mode-switch" style="margin-bottom:12px;">
+            <button class="mode-btn dict-sub-btn active" data-dict-sub="whitelist" data-i18n="dict_sec_whitelist">专有名词白名单</button>
+            <button class="mode-btn dict-sub-btn" data-dict-sub="custom_typo" data-i18n="dict_sec_custom">自定义混淆词表</button>
+            <button class="mode-btn dict-sub-btn" data-dict-sub="protected" data-i18n="dict_sec_protected">双向专名与姓氏保护</button>
+            <button class="mode-btn dict-sub-btn" data-dict-sub="regional" data-i18n="dict_sec_regional">地区用词覆盖策略</button>
+          </div>
+          <div id="dictEditorPanel"></div>
+        </div>
+
+        <!-- 标签页 3：激活与关于 -->
+        <div id="tabAbout" class="hidden">
+          <div class="setting-section">
+            <div class="setting-section-title act-status-row">
+              <span data-i18n="act_status_label">当前激活状态</span><span>：</span><span id="aboutActBadge" class="status-badge unactivated hidden" data-i18n="badge_unactivated">未激活</span>
+            </div>
+            <div id="aboutActRow" class="act-input-row hidden">
+              <input id="aboutActInput" class="input" data-i18n-placeholder="act_input_ph" placeholder="请输入激活码（自动忽略空格与大小写）" />
+              <button id="aboutActBtn" class="btn btn-activate" data-i18n="act_btn_activate">立即激活</button>
+              <button id="aboutBlogBtn" class="btn hidden" data-i18n="act_btn_free_code">免费获取激活码</button>
+            </div>
+            <div id="aboutActMsg" class="hidden" style="font-size:12px;margin-bottom:8px;"></div>
+          </div>
+
+          <div class="setting-section">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
+              <button id="btnCheckUpdate" class="btn" data-i18n="upd_btn_check">手动检查更新</button>
+              <span id="updateResult" style="font-size:12px;color:var(--text-muted);"></span>
+              <button type="button" id="btnDownloadUpdate" class="btn btn-primary btn-sm hidden" data-i18n="upd_btn_download">前往下载</button>
+            </div>
+            <div id="updateNotes" class="hidden" style="font-size:12px;color:var(--text-muted);line-height:1.6;margin:-4px 0 10px;white-space:pre-wrap;"></div>
+            <div style="font-size:13px;color:var(--text-muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span data-i18n="about_repo_label">GitHub 地址：</span>
+              <button type="button" id="aboutRepoLink" class="link-btn" style="font-size:13px;">https://github.com/cineloom365/hanproof-offline-releases</button>
+            </div>
+          </div>
+
+          <div class="setting-section">
+            <div class="setting-section-title" data-i18n="about_intro_title">软件说明</div>
+            <div style="font-size:12px;color:var(--text-muted);line-height:1.7;" data-i18n="about_intro_body">一款为重视文档隐私的写作者、编辑与办公人群设计的纯离线中文校对软件。借助谷歌 Antigravity 开发，源码公开透明；完全本地工作，可断网运行，仅在主动检查更新或下载模型增强包时才会联网。</div>
+            <div style="margin-top:10px;">
+              <button type="button" id="aboutTutorialBtn" class="btn" data-i18n="about_btn_tutorial">使用教程</button>
+            </div>
+          </div>
+
+          <div class="setting-section about-licenses-section">
+            <div class="setting-section-title" data-i18n="about_licenses">开源组件致谢</div>
+            <div style="font-size:12px;color:var(--text-muted);line-height:1.7;">
+              <div><span data-i18n="about_version">软件版本</span>：<span id="aboutAppVer">1.0.0</span></div>
+              <div>本软件遵循 MIT / Apache-2.0 等宽松开源协议，核心依赖本地离线推理、双向字词转换与文档解析等开源项目，完整许可清单随安装包附带。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content:flex-end;">
+        <button id="btnDoneSettings" class="btn btn-primary" data-i18n="btn_save_close">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 首次启动引导弹窗（第 7.1 节定稿） -->
+  <div id="onboardModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header onboard-header">
+        <span data-i18n="onboard_title">欢迎使用</span>
+      </div>
+      <div class="modal-body onboard-body">
+        <div class="onboard-hero">
+          <img src="assets/app-icon.svg" alt="" />
+          <h3 data-i18n="onboard_welcome">简校·离线版</h3>
+          <div class="onboard-repo-row">
+            <span data-i18n="onboard_repo_prefix">源码地址：</span>
+            <button type="button" id="onboardRepoLink" class="link-btn">https://github.com/cineloom365/hanproof-offline-releases</button>
+          </div>
+          <p data-i18n="onboard_desc">本软件 100% 本地运行
+输入免费激活码可永久去除界面「未激活」提示</p>
+        </div>
+        <div class="act-input-row onboard-act-row">
+          <input id="onboardActInput" class="input" data-i18n-placeholder="act_input_ph" placeholder="请输入激活码（自动忽略空格与大小写）" />
+          <button id="onboardActBtn" class="btn btn-activate" data-i18n="act_btn_activate">立即激活</button>
+        </div>
+        <div id="onboardActMsg" class="onboard-act-msg"></div>
+        <div class="onboard-action-row">
+          <button id="onboardSkipBtn" class="btn-skip-onboard" data-i18n="onboard_skip">不激活，我想直接使用</button>
+          <button id="onboardBlogBtn" class="btn btn-primary onboard-blog-btn" data-i18n="act_btn_free_code">免费获取激活码</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 隐藏本地文件选择（浏览器调试兜底） -->
+  <input id="fileInputFallback" type="file" accept=".txt,.md,.markdown,.docx,.doc,.pdf" class="hidden" />
+  <input id="dictFileInput" type="file" accept=".json" class="hidden" />
+
+  <!-- 校对耗时锁定进度弹窗（大模型校对期间禁止操作界面） -->
+  <div id="proofProgressModal" class="modal-backdrop progress-backdrop hidden">
+    <div class="modal progress-modal">
+      <div class="progress-title" id="progressTitle" data-i18n="prog_title_basic">检查校对中...</div>
+      <div class="progress-sub" id="progressSub"></div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill" style="width:6%;"></div>
+      </div>
+      <div class="progress-meta">
+        <span id="progressElapsed">已耗时 00:00</span>
+        <span id="progressPct">6%</span>
+      </div>
+      <div class="progress-actions">
+        <button type="button" id="btnCancelProofread" class="btn btn-sm hidden" data-i18n="btn_cancel_proofread">取消校对</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 标签页管理菜单（右键标签或点右侧 ⋯ 触发） -->
+  <div id="tabContextMenu" class="tab-context-menu hidden">
+    <button type="button" class="rule-menu-item" data-tab-act="rename" data-i18n="tab_rename">重命名</button>
+    <div class="rule-menu-sep"></div>
+    <button type="button" class="rule-menu-item" data-tab-act="close_cur" data-i18n="tab_close_cur">关闭当前标签</button>
+    <button type="button" class="rule-menu-item" data-tab-act="close_other" data-i18n="tab_close_other">关闭其他标签</button>
+    <button type="button" class="rule-menu-item" data-tab-act="close_left" data-i18n="tab_close_left">关闭左侧标签</button>
+    <button type="button" class="rule-menu-item" data-tab-act="close_right" data-i18n="tab_close_right">关闭右侧标签</button>
+    <div class="rule-menu-sep"></div>
+    <button type="button" class="rule-menu-item" data-tab-act="close_all" data-i18n="tab_close_all">关闭全部</button>
+  </div>
+
+  <!-- 居中自定义确认弹窗（取代原生 tauri.localhost confirm） -->
+  <div id="confirmModal" class="modal-backdrop hidden" style="z-index:260;">
+    <div class="modal confirm-modal">
+      <div class="modal-header">
+        <span id="confirmTitle" data-i18n="confirm_title">确认操作</span>
+      </div>
+      <div class="modal-body confirm-body">
+        <p id="confirmMessage" style="margin:0;font-size:14px;line-height:1.65;white-space:pre-line;"></p>
+      </div>
+      <div class="modal-footer" style="justify-content:flex-end;gap:10px;">
+        <button type="button" id="btnConfirmCancel" class="btn" data-i18n="btn_cancel">取消</button>
+        <button type="button" id="btnConfirmOk" class="btn btn-primary" data-i18n="btn_ok">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全局耗时操作锁定弹窗（导入/启用/停用/移除大模型、导入/重置词库、大文档导入导出期间禁止操作） -->
+  <div id="busyModal" class="modal-backdrop busy-backdrop hidden">
+    <div class="modal busy-modal">
+      <div class="busy-spinner" aria-hidden="true"></div>
+      <div class="progress-title" id="busyTitle">正在处理...</div>
+      <div class="progress-sub" id="busySub"></div>
+      <div id="busyProgressWrap" class="busy-progress-wrap hidden">
+        <div class="progress-track">
+          <div class="progress-fill" id="busyProgressFill" style="width:0%;"></div>
+        </div>
+        <div class="progress-meta">
+          <span id="busyProgressText">0.00 / 0.00 GB</span>
+          <span id="busyProgressPct">0%</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 提示条 -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="js/locales_bundle.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/rich_editor.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
