@@ -297,7 +297,7 @@
   "fmt_export_html": "匯出 HTML",
   "fmt_clean_html": "HTML 清洗",
   "fmt_clean_short": "清洗",
-  "fmt_opt_strip_links": "去除連結與網址",
+  "fmt_opt_strip_links": "去除超連結標籤",
   "fmt_opt_keep_struct": "保留標題與粗體",
   "fmt_clear_all": "清空",
   "fmt_restore": "復原",

@@ -2,7 +2,7 @@
 #define MyAppName "简校·离线版"
 #define MyAppInternalDir "SpellCheckerApp"
 #define MyAppInstallFolder "hanproof-offline"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "cineloom365"
 #define MyAppURL "https://cineloom365.com"
 #define MyAppExeName "SpellCheckerApp.exe"

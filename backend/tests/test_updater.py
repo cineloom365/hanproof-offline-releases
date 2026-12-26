@@ -10,10 +10,18 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.activation.hash_verifier import GITHUB_REPO_URL, RELEASES_REPO_URL
+from app.activation.hash_verifier import (
+    ABOUT_BLOG_URL,
+    GITHUB_REPO_URL,
+    ONBOARD_BLOG_URL,
+    RELEASES_REPO_URL,
+    TUTORIAL_URL,
+)
 from app.updater import github_updater
 
 EXPECTED_PUBLIC_REPO = "https://github.com/cineloom365/hanproof-offline-releases"
+EXPECTED_ACT_URL = "https://cineloom365.com/articledetail.html?slug=hanproof-offline-chinese-typo-checker"
+EXPECTED_GUIDE_URL = "https://cineloom365.com/articledetail.html?slug=hanproof-offline-guide"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -35,25 +43,31 @@ def test_repo_urls_unified_to_public_releases_repo():
     )
 
 
+def test_blog_and_tutorial_urls():
+    assert ONBOARD_BLOG_URL == EXPECTED_ACT_URL
+    assert ABOUT_BLOG_URL == EXPECTED_ACT_URL
+    assert TUTORIAL_URL == EXPECTED_GUIDE_URL
+
+
 def test_check_for_update_newer_version():
     payload = {
         "app": {
-            "version": "v1.0.1",
-            "notes": "正式版本 v1.0.1：修复若干问题。",
+            "version": "v1.1.1",
+            "notes": "正式版本 v1.1.1：修复若干问题。",
             "download_url": f"{EXPECTED_PUBLIC_REPO}/releases/latest",
         }
     }
     with patch("urllib.request.urlopen", return_value=_mock_urlopen_json(payload)):
         res = github_updater.check_for_update()
     assert res["has_app_update"] is True
-    assert res["current_version"] == "1.0.0"
-    assert res["message"] == "发现新版本 v1.0.1"
-    assert res["app_info"]["notes"] == "正式版本 v1.0.1：修复若干问题。"
+    assert res["current_version"] == "1.1.0"
+    assert res["message"] == "发现新版本 v1.1.1"
+    assert res["app_info"]["notes"] == "正式版本 v1.1.1：修复若干问题。"
     assert res["app_info"]["download_url"] == f"{EXPECTED_PUBLIC_REPO}/releases/latest"
 
 
 def test_check_for_update_same_and_older_version():
-    for ver in ("1.0.0", "0.9.9"):
+    for ver in ("1.1.0", "1.0.9"):
         payload = {"app": {"version": ver, "notes": "非更新版本"}}
         with patch("urllib.request.urlopen", return_value=_mock_urlopen_json(payload)):
             res = github_updater.check_for_update()
@@ -63,7 +77,7 @@ def test_check_for_update_same_and_older_version():
 
 def test_check_for_update_sanitizes_unsafe_or_missing_download_url():
     for bad_url in ("http://example.com/evil.exe", "javascript:alert(1)", "", None):
-        app_entry = {"version": "1.0.2", "notes": "回退校验"}
+        app_entry = {"version": "1.1.2", "notes": "回退校验"}
         if bad_url is not None:
             app_entry["download_url"] = bad_url
         with patch("urllib.request.urlopen", return_value=_mock_urlopen_json({"app": app_entry})):

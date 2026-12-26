@@ -19,10 +19,10 @@
     health: "loading",           // "loading" | "ready" | "error"
     activated: false,
     actChecked: false,
-    blogUrl: "https://cineloom365.com",
-    onboardBlogUrl: "https://cineloom365.com",
-    aboutBlogUrl: "https://cineloom365.com",
-    tutorialUrl: "https://cineloom365.com",
+    blogUrl: "https://cineloom365.com/articledetail.html?slug=hanproof-offline-chinese-typo-checker",
+    onboardBlogUrl: "https://cineloom365.com/articledetail.html?slug=hanproof-offline-chinese-typo-checker",
+    aboutBlogUrl: "https://cineloom365.com/articledetail.html?slug=hanproof-offline-chinese-typo-checker",
+    tutorialUrl: "https://cineloom365.com/articledetail.html?slug=hanproof-offline-guide",
     githubUrl: "https://github.com/cineloom365/hanproof-offline-releases",
     updateDownloadUrl: "",
     settings: {
@@ -2684,7 +2684,7 @@
       try {
         const h = await window.LocalAPI.health();
         seenHealth = h;
-        const ver = h.app_version || "1.0.0";
+        const ver = h.app_version || "1.1.0";
         $("aboutAppVer").textContent = ver;
         const statusVer = $("statusVersion");
         if (statusVer) statusVer.textContent = `v${ver}`;

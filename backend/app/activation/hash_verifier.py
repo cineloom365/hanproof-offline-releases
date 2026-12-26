@@ -10,10 +10,10 @@ from .key_hashes import VALID_KEY_HASHES
 SALT = "SpellChecker_v1:"
 ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789#@%"  # 34 字符：剔除 0/O/1/I/L，加入 #@%
 DOMAIN_SUFFIX = "cineloom365.com"
-# 三个内容链接（v1.0.0 暂指向网站首页，v1.0.1 替换为各自正式博文地址）
-ONBOARD_BLOG_URL = "https://cineloom365.com"
-ABOUT_BLOG_URL = "https://cineloom365.com"
-TUTORIAL_URL = "https://cineloom365.com"
+# 官方说明/激活码领取与使用教程链接
+ONBOARD_BLOG_URL = "https://cineloom365.com/articledetail.html?slug=hanproof-offline-chinese-typo-checker"
+ABOUT_BLOG_URL = "https://cineloom365.com/articledetail.html?slug=hanproof-offline-chinese-typo-checker"
+TUTORIAL_URL = "https://cineloom365.com/articledetail.html?slug=hanproof-offline-guide"
 BLOG_CLAIM_URL = ABOUT_BLOG_URL
 # 公开源码快照与 GitHub Releases 发行仓库（私有开发仓 hanproof-offline 保持不公开）
 GITHUB_REPO_URL = "https://github.com/cineloom365/hanproof-offline-releases"

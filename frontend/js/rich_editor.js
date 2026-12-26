@@ -228,8 +228,6 @@
       .trim();
   }
 
-  const BARE_URL_RE = /(?:https?:\/\/[^\s<>"'，。！？；：、（）()【】]+|(?<![A-Za-z0-9._-])www\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?:\/[^\s<>"'，。！？；：、（）()【】]*)?)/gi;
-
   function cleanHtmlForPublish(dirtyHtml, options) {
     // 专用于「HTML 清洗」：剔除网页复制带出的标签壳、样式、属性、链接/网址与空行
     const opts = typeof options === "boolean" ? { indentTwo: options } : (options || {});
@@ -246,11 +244,66 @@
     const KEEP_INLINE = new Set(["STRONG", "B", "EM", "I", "U", "S", "DEL", "SUB", "SUP", "CODE", "A"]);
 
     function normalizeInlineText(txt) {
-      let s = String(txt || "").replace(/\u00a0/g, " ");
-      if (stripLinks) {
-        s = s.replace(BARE_URL_RE, "");
+      return String(txt || "").replace(/\u00a0/g, " ").replace(/[ \t]{2,}/g, " ");
+    }
+
+    const CJK_OR_PUNCT_RE = /[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/;
+    function stripRedundantSpaces(el) {
+      const walker = outDoc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      let cur = walker.nextNode();
+      while (cur) {
+        nodes.push(cur);
+        cur = walker.nextNode();
       }
-      return s.replace(/([\u4e00-\u9fff])[ ]{2,}([\u4e00-\u9fff])/g, "$1 $2");
+      if (!nodes.length) return;
+
+      // 1) 单节点内：合并连续空白，去除中文与中文/英文/数字/标点之间的空格（保留英文词间空格）
+      nodes.forEach((n) => {
+        let s = String(n.nodeValue || "").replace(/[\u00a0\t]+/g, " ").replace(/[ ]{2,}/g, " ");
+        s = s.replace(
+          /([\u4e00-\u9fff\u3000-\u303f\uff00-\uffef])[ ]+(?=[A-Za-z0-9._\u4e00-\u9fff\u3000-\u303f\uff00-\uffef])/g,
+          "$1"
+        );
+        s = s.replace(
+          /(?<=[A-Za-z0-9._\u4e00-\u9fff\u3000-\u303f\uff00-\uffef])[ ]+([\u4e00-\u9fff\u3000-\u303f\uff00-\uffef])/g,
+          "$1"
+        );
+        n.nodeValue = s;
+      });
+
+      // 2) 跨内联标签边界：清理纯空格节点及与中文相邻的边界空格
+      for (let k = 0; k < nodes.length; k++) {
+        let s = nodes[k].nodeValue || "";
+        if (!s) continue;
+        let prevChar = "";
+        for (let i = k - 1; i >= 0; i--) {
+          if (nodes[i].nodeValue) { prevChar = nodes[i].nodeValue.slice(-1); break; }
+        }
+        let nextChar = "";
+        for (let i = k + 1; i < nodes.length; i++) {
+          if (nodes[i].nodeValue) { nextChar = nodes[i].nodeValue[0]; break; }
+        }
+        if (/^[ ]+$/.test(s)) {
+          if (CJK_OR_PUNCT_RE.test(prevChar) || CJK_OR_PUNCT_RE.test(nextChar)) {
+            nodes[k].nodeValue = "";
+          }
+          continue;
+        }
+        if (/^[ ]+/.test(s)) {
+          const afterSpace = s.replace(/^[ ]+/, "")[0] || "";
+          if (CJK_OR_PUNCT_RE.test(prevChar) || CJK_OR_PUNCT_RE.test(afterSpace)) {
+            s = s.replace(/^[ ]+/, "");
+          }
+        }
+        if (/[ ]+$/.test(s)) {
+          const beforeSpace = s.replace(/[ ]+$/, "").slice(-1);
+          if (CJK_OR_PUNCT_RE.test(nextChar) || CJK_OR_PUNCT_RE.test(beforeSpace)) {
+            s = s.replace(/[ ]+$/, "");
+          }
+        }
+        nodes[k].nodeValue = s;
+      }
     }
 
     function appendCleanInline(srcNode, targetEl) {
@@ -334,6 +387,7 @@
       inlineNodes.forEach((n) => appendCleanInline(n, p));
       inlineNodes.length = 0;
       trimEdgeWhitespace(p);
+      stripRedundantSpaces(p);
       if (!(p.textContent || "").trim()) return;
       applyIndent(p);
       outWrap.appendChild(p);
@@ -367,6 +421,7 @@
               const li = outDoc.createElement("li");
               Array.from(ch.childNodes).forEach((c) => appendCleanInline(c, li));
               trimEdgeWhitespace(li);
+              stripRedundantSpaces(li);
               if ((li.textContent || "").trim()) listEl.appendChild(li);
             });
             if (listEl.children.length) outWrap.appendChild(listEl);
@@ -376,6 +431,7 @@
               const p = outDoc.createElement("p");
               Array.from(ch.childNodes).forEach((c) => appendCleanInline(c, p));
               trimEdgeWhitespace(p);
+              stripRedundantSpaces(p);
               if (!(p.textContent || "").trim()) return;
               applyIndent(p);
               outWrap.appendChild(p);
@@ -397,13 +453,13 @@
           if (tag === "PRE" && keepStructure) {
             const rawPre = (node.textContent || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trimEnd();
             if (!rawPre.trim()) return;
-            blk.textContent = stripLinks ? rawPre.replace(BARE_URL_RE, "") : rawPre;
-            if (!blk.textContent.trim()) return;
+            blk.textContent = rawPre;
             outWrap.appendChild(blk);
             return;
           }
           Array.from(node.childNodes).forEach((ch) => appendCleanInline(ch, blk));
           trimEdgeWhitespace(blk);
+          stripRedundantSpaces(blk);
           if (!(blk.textContent || "").trim()) return;
           if (outTag === "p") applyIndent(blk);
           outWrap.appendChild(blk);
@@ -635,6 +691,22 @@
       onChange(sanitizeHtml(editor.innerHTML));
     }
 
+    function handleCleanCopy(ev) {
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+      const cd = ev.clipboardData || window.clipboardData;
+      if (!cd || typeof cd.setData !== "function") return;
+      const range = sel.getRangeAt(0);
+      const container = document.createElement("div");
+      container.appendChild(range.cloneContents());
+      const cleanHtml = sanitizeHtml(container.innerHTML);
+      const plainText = sel.toString();
+      if (!cleanHtml && !plainText) return;
+      ev.preventDefault();
+      cd.setData("text/html", cleanHtml);
+      cd.setData("text/plain", plainText);
+    }
+
     async function copyRichText(rawHtml) {
       const clean = sanitizeHtml(rawHtml);
       const plain = htmlToPlainText(clean);
@@ -655,6 +727,14 @@
         holder.contentEditable = "true";
         holder.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0;";
         holder.innerHTML = clean;
+        const onFallbackCopy = (ev) => {
+          const cd = ev.clipboardData || window.clipboardData;
+          if (!cd || typeof cd.setData !== "function") return;
+          ev.preventDefault();
+          cd.setData("text/html", clean);
+          cd.setData("text/plain", plain);
+        };
+        holder.addEventListener("copy", onFallbackCopy);
         document.body.appendChild(holder);
         const range = document.createRange();
         range.selectNodeContents(holder);
@@ -663,6 +743,7 @@
         sel.addRange(range);
         const ok = document.execCommand("copy");
         sel.removeAllRanges();
+        holder.removeEventListener("copy", onFallbackCopy);
         holder.remove();
         if (ok) return true;
       } catch (_e) {
@@ -701,6 +782,9 @@
       saveSelection();
       onChange(sanitizeHtml(editor.innerHTML), editor.innerHTML, true, prevRaw);
     });
+
+    editor.addEventListener("copy", handleCleanCopy);
+    if (preview) preview.addEventListener("copy", handleCleanCopy);
 
     htmlSource.addEventListener("input", (ev) => {
       const isDiscrete = Boolean(ev && ev.inputType && ev.inputType.startsWith("insertFromPaste"));

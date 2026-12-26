@@ -3,7 +3,7 @@
 # 需在 Apple Silicon Mac 或 GitHub Actions macos-14 runner 上运行。
 set -euo pipefail
 
-VERSION="${1:-1.0.0}"
+VERSION="${1:-1.1.0}"
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 APP_BUNDLE="${ROOT_DIR}/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/SpellCheckerApp.app"
 OUT_DIR="${ROOT_DIR}/dist"
