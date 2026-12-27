@@ -57,7 +57,7 @@ from .parsers.md_parser import parse_md_file, parse_md_text
 from .parsers.txt_parser import parse_txt_file, parse_txt_text
 from .storage.config_manager import APP_VERSION, ConfigManager, get_enhancement_dir, get_models_dir
 from .storage.sqlite_repo import SQLiteRepository
-from .updater.github_updater import check_for_update
+from .updater.github_updater import PatchDownloader, check_for_update
 
 SUPPORTED_FORMATS = {".txt", ".md", ".markdown", ".docx"}
 MAX_RECOMMENDED_BYTES = 20 * 1024 * 1024  # 20 MB
@@ -176,6 +176,12 @@ class UpdateCheckRequest(BaseModel):
     custom_url: Optional[str] = None
 
 
+class UpdatePatchDownloadRequest(BaseModel):
+    version: str
+    patch_url: str
+    patch_sha256: str
+
+
 class AppState:
     def __init__(
         self,
@@ -187,6 +193,7 @@ class AppState:
         self.repo = repo or SQLiteRepository(self.config_manager.data_dir / "custom_dict.db")
         self.corrector = MacBertOnnxCorrector()
         self.enhancement_engine: BaseEnhancementEngine = LlamaCppEnhancementEngine()
+        self.patch_downloader = PatchDownloader()
         self.pipeline = SpellCheckPipeline(
             corrector=self.corrector,
             enhancement_engine=self.enhancement_engine,
@@ -719,6 +726,27 @@ def create_app(
     @app.post("/api/v1/update/check")
     def update_check(req: UpdateCheckRequest) -> Dict[str, Any]:
         return check_for_update(custom_url=req.custom_url)
+
+    @app.post("/api/v1/update/patch/download")
+    def update_patch_download(req: UpdatePatchDownloadRequest) -> Dict[str, Any]:
+        try:
+            return app_state.patch_downloader.start_download(
+                version=req.version,
+                patch_url=req.patch_url,
+                patch_sha256=req.patch_sha256,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.get("/api/v1/update/patch/status")
+    def update_patch_status() -> Dict[str, Any]:
+        return app_state.patch_downloader.get_status()
+
+    @app.post("/api/v1/update/patch/cancel")
+    def update_patch_cancel() -> Dict[str, Any]:
+        return app_state.patch_downloader.cancel_download()
 
     # ---------- 11. 通用 .gguf 离线增强包接口（多包共存、互斥启用） ----------
     def _build_base_model_info() -> Dict[str, Any]:

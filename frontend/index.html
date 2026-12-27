@@ -315,9 +315,22 @@
             <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
               <button id="btnCheckUpdate" class="btn" data-i18n="upd_btn_check">手动检查更新</button>
               <span id="updateResult" style="font-size:12px;color:var(--text-muted);"></span>
-              <button type="button" id="btnDownloadUpdate" class="btn btn-primary btn-sm hidden" data-i18n="upd_btn_download">前往下载</button>
+              <button type="button" id="btnAutoUpdate" class="btn btn-activate btn-sm hidden" data-i18n="upd_btn_auto">立即升级</button>
+              <button type="button" id="btnDownloadUpdate" class="btn btn-sm hidden" data-i18n="upd_btn_download">前往下载</button>
             </div>
             <div id="updateNotes" class="hidden" style="font-size:12px;color:var(--text-muted);line-height:1.6;margin:-4px 0 10px;white-space:pre-wrap;"></div>
+            <div id="updateProgressWrap" class="hidden" style="margin:-2px 0 12px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--text-muted);">
+                <span id="updateProgressText"></span>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <button type="button" id="btnCancelUpdate" class="btn btn-sm hidden" data-i18n="btn_cancel">取消</button>
+                  <button type="button" id="btnApplyUpdate" class="btn btn-primary btn-sm hidden" data-i18n="upd_btn_apply">立即安装并重启</button>
+                </div>
+              </div>
+              <div class="progress-track" style="height:8px;margin-top:6px;">
+                <div id="updateProgressFill" class="progress-fill" style="width:0%;"></div>
+              </div>
+            </div>
             <div style="font-size:13px;color:var(--text-muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <span data-i18n="about_repo_label">GitHub 地址：</span>
               <button type="button" id="aboutRepoLink" class="link-btn" style="font-size:13px;">https://github.com/cineloom365/hanproof-offline-releases</button>

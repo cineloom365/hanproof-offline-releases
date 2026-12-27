@@ -6,6 +6,7 @@
 - **开源协议**：MIT License
 - **发布与下载**：[GitHub Releases](https://github.com/cineloom365/hanproof-offline-releases/releases/latest)
 - **使用说明**：https://cineloom365.com/articledetail.html?slug=hanproof-offline-guide
+- **官方网站**：https://cineloom365.com
 
 ---
 

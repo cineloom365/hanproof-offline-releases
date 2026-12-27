@@ -134,3 +134,198 @@ def test_release_workflow_and_frontend_urls_in_sync():
     tauri_rs = (REPO_ROOT / "src-tauri" / "src" / "main.rs").read_text("utf-8")
     assert f'"{EXPECTED_PUBLIC_REPO}"' in tauri_rs
     assert "test-upload" not in tauri_rs
+    assert "apply_patch_and_exit" in tauri_rs
+
+
+def test_patch_url_and_sha256_validation():
+    good_url = f"{EXPECTED_PUBLIC_REPO}/releases/download/v1.1.1/hanproof-offline-update.exe"
+    good_sha = "a" * 64
+    assert github_updater.is_allowed_patch_url(good_url) is True
+    assert github_updater.is_allowed_patch_url("http://127.0.0.1:8080/update.exe") is True
+    assert github_updater.is_allowed_patch_url("https://evil.example.com/update.exe") is False
+    assert github_updater.is_allowed_patch_url(f"{EXPECTED_PUBLIC_REPO}/releases/download/v1.1.1/a.zip") is False
+    assert github_updater.is_allowed_patch_url(f"{good_url}?x=1") is False
+
+    assert github_updater.is_valid_sha256(good_sha) is True
+    assert github_updater.is_valid_sha256("A" * 64) is True
+    assert github_updater.is_valid_sha256("xyz") is False
+    assert github_updater.is_valid_sha256("a" * 63) is False
+
+
+def test_check_for_update_filters_invalid_patch_fields():
+    valid_payload = {
+        "app": {
+            "version": "1.1.1",
+            "patch_url": f"{EXPECTED_PUBLIC_REPO}/releases/download/v1.1.1/hanproof-offline-update.exe",
+            "patch_sha256": "b" * 64,
+        }
+    }
+    with patch("urllib.request.urlopen", return_value=_mock_urlopen_json(valid_payload)):
+        res = github_updater.check_for_update()
+    assert res["app_info"]["patch_url"].endswith("hanproof-offline-update.exe")
+    assert res["app_info"]["patch_sha256"] == "b" * 64
+
+    bad_payload = {
+        "app": {
+            "version": "1.1.1",
+            "patch_url": "https://evil.example.com/p.exe",
+            "patch_sha256": "b" * 64,
+        }
+    }
+    with patch("urllib.request.urlopen", return_value=_mock_urlopen_json(bad_payload)):
+        res_bad = github_updater.check_for_update()
+    assert "patch_url" not in res_bad["app_info"]
+    assert "patch_sha256" not in res_bad["app_info"]
+
+
+def test_patch_downloader_end_to_end(tmp_path: Path):
+    import hashlib
+    import http.server
+    import threading
+    import time
+
+    valid_bytes = b"MZ" + (b"hanproof-patch-data" * 1024)
+    valid_sha = hashlib.sha256(valid_bytes).hexdigest()
+    non_pe_bytes = b"NOPE" + b"x" * 200
+    non_pe_sha = hashlib.sha256(non_pe_bytes).hexdigest()
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/valid.exe":
+                body = valid_bytes
+            elif self.path == "/nonpe.exe":
+                body = non_pe_bytes
+            else:
+                self.send_response(404)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format, *args):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    port = srv.server_address[1]
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    try:
+        dl = github_updater.PatchDownloader(temp_root=tmp_path)
+
+        def wait_done():
+            for _ in range(100):
+                st = dl.get_status()
+                if st["status"] in ("ready", "error", "cancelled"):
+                    return st
+                time.sleep(0.05)
+            return dl.get_status()
+
+        # 1) 正常下载并通过 MZ + SHA-256 校验
+        dl.start_download("1.1.1", f"http://127.0.0.1:{port}/valid.exe", valid_sha)
+        st = wait_done()
+        assert st["status"] == "ready"
+        assert st["percent"] == 100
+        assert Path(st["patch_path"]).read_bytes() == valid_bytes
+
+        # 2) SHA-256 不匹配必须拦截并清理 .part
+        dl.start_download("1.1.2", f"http://127.0.0.1:{port}/valid.exe", "0" * 64)
+        st_bad = wait_done()
+        assert st_bad["status"] == "error"
+        assert "SHA-256" in st_bad["error"]
+        assert not (tmp_path / "1.1.2" / "hanproof-offline-update.exe.part").exists()
+
+        # 3) 非 PE 文件必须拦截并清理 .part
+        dl.start_download("1.1.3", f"http://127.0.0.1:{port}/nonpe.exe", non_pe_sha)
+        st_nope = wait_done()
+        assert st_nope["status"] == "error"
+        assert "有效" in st_nope["error"]
+        assert not (tmp_path / "1.1.3" / "hanproof-offline-update.exe.part").exists()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_patch_downloader_cancel_and_immediate_retry_isolation(tmp_path: Path):
+    """验证取消后立即重试时，旧下载线程不会覆写新任务状态或临时/目标文件。"""
+    import hashlib
+    import http.server
+    import threading
+    import time
+
+    first_started = threading.Event()
+    release_first = threading.Event()
+    first_chunk_a = b"MZ" + (b"OLD" * 200000)
+    first_chunk_b = b"STALE-OLD-TAIL" * 2000
+    first_sha = hashlib.sha256(first_chunk_a + first_chunk_b).hexdigest()
+
+    second_bytes = b"MZ" + (b"NEW" * 200000)
+    second_sha = hashlib.sha256(second_bytes).hexdigest()
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/old.exe":
+                total = len(first_chunk_a) + len(first_chunk_b)
+                self.send_response(200)
+                self.send_header("Content-Length", str(total))
+                self.end_headers()
+                self.wfile.write(first_chunk_a)
+                self.wfile.flush()
+                first_started.set()
+                release_first.wait(timeout=5.0)
+                try:
+                    self.wfile.write(first_chunk_b)
+                    self.wfile.flush()
+                except OSError:
+                    pass
+                return
+            if self.path == "/new.exe":
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(second_bytes)))
+                self.end_headers()
+                self.wfile.write(second_bytes)
+                return
+            self.send_response(404)
+            self.end_headers()
+
+        def log_message(self, format, *args):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    port = srv.server_address[1]
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    try:
+        dl = github_updater.PatchDownloader(temp_root=tmp_path)
+        dl.start_download("1.2.0", f"http://127.0.0.1:{port}/old.exe", first_sha)
+        assert first_started.wait(timeout=3.0)
+
+        # 取消旧任务（此时旧线程仍阻塞在服务器端）并立即发起同版本新任务
+        cancelled_st = dl.cancel_download()
+        assert cancelled_st["status"] == "cancelled"
+        dl.start_download("1.2.0", f"http://127.0.0.1:{port}/new.exe", second_sha)
+
+        # 等新任务完成
+        final_st = None
+        for _ in range(100):
+            st = dl.get_status()
+            if st["status"] in ("ready", "error"):
+                final_st = st
+                break
+            time.sleep(0.05)
+        assert final_st is not None and final_st["status"] == "ready"
+
+        # 释放旧线程并等待其彻底退出，确认它没有覆盖新任务状态或目标文件
+        release_first.set()
+        time.sleep(0.3)
+
+        after_st = dl.get_status()
+        assert after_st["status"] == "ready"
+        assert Path(after_st["patch_path"]).read_bytes() == second_bytes
+        leftover_parts = list((tmp_path / "1.2.0").glob("*.part"))
+        assert leftover_parts == []
+    finally:
+        release_first.set()
+        srv.shutdown()
+        srv.server_close()

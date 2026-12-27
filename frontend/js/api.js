@@ -187,6 +187,25 @@
       request("/api/v1/dict/import", { method: "POST", body: JSON.stringify({ payload }) }),
     resetDicts: () => request("/api/v1/dict/reset", { method: "POST" }),
     checkUpdate: () => request("/api/v1/update/check", { method: "POST", body: JSON.stringify({}) }),
+    startPatchDownload: (version, patchUrl, patchSha256) =>
+      request("/api/v1/update/patch/download", {
+        method: "POST",
+        body: JSON.stringify({
+          version,
+          patch_url: patchUrl,
+          patch_sha256: patchSha256,
+        }),
+      }),
+    getPatchStatus: () => request("/api/v1/update/patch/status"),
+    cancelPatchDownload: () =>
+      request("/api/v1/update/patch/cancel", { method: "POST" }),
+    applyPatchAndExit: async (patchPath) => {
+      if (global.__TAURI__ && global.__TAURI__.core && typeof global.__TAURI__.core.invoke === "function") {
+        await global.__TAURI__.core.invoke("apply_patch_and_exit", { patchPath });
+        return true;
+      }
+      throw new Error("当前运行环境不支持直接启动升级包，请点击「前往下载」手动安装");
+    },
     getEnhancementStatus: () => request("/api/v1/engine/enhancement/status"),
     openEnhancementDir: () =>
       request("/api/v1/engine/enhancement/open-dir", { method: "POST" }),

@@ -50,7 +50,7 @@ Source: "..\..\src-tauri\binaries\spellchecker-backend-x86_64-pc-windows-msvc.ex
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "升级完成后立即启动 {#MyAppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "升级完成后立即启动 {#MyAppName}"; Flags: nowait postinstall runasoriginaluser
 
 [Code]
 function IsExistingFullInstall(DirPath: String): Boolean;

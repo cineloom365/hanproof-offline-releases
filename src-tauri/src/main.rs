@@ -30,6 +30,7 @@ struct SidecarState {
     initial_theme: String,
     initial_ui_language: String,
     child: Mutex<Option<Child>>,
+    instance_guard: Mutex<Option<single_instance::InstanceGuard>>,
 }
 
 #[derive(Serialize)]
@@ -314,6 +315,103 @@ fn is_allowed_external_url(url: &str) -> bool {
     })
 }
 
+#[cfg(target_os = "windows")]
+unsafe fn shell_execute_exe(path: &str, args: &str) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    extern "system" {
+        fn ShellExecuteW(
+            hwnd: *mut std::ffi::c_void,
+            operation: *const u16,
+            file: *const u16,
+            parameters: *const u16,
+            directory: *const u16,
+            show_cmd: i32,
+        ) -> isize;
+    }
+    let op: Vec<u16> = std::ffi::OsStr::new("open").encode_wide().chain(Some(0)).collect();
+    let file: Vec<u16> = std::ffi::OsStr::new(path).encode_wide().chain(Some(0)).collect();
+    let params: Vec<u16> = std::ffi::OsStr::new(args).encode_wide().chain(Some(0)).collect();
+    let rc = ShellExecuteW(
+        std::ptr::null_mut(),
+        op.as_ptr(),
+        file.as_ptr(),
+        params.as_ptr(),
+        std::ptr::null(),
+        1,
+    );
+    if rc > 32 {
+        Ok(())
+    } else {
+        Err(format!("启动升级包失败（错误码：{rc}）"))
+    }
+}
+
+#[tauri::command]
+fn apply_patch_and_exit(
+    patch_path: String,
+    app_handle: tauri::AppHandle,
+    state: State<'_, SidecarState>,
+) -> Result<(), String> {
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (patch_path, app_handle, state);
+        return Err("当前平台暂不支持自动运行 Windows 升级包".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let allowed_root = std::env::temp_dir()
+            .join("SpellCheckerApp_update")
+            .canonicalize()
+            .map_err(|_| "未找到有效的升级缓存目录".to_string())?;
+        let candidate = PathBuf::from(patch_path.trim())
+            .canonicalize()
+            .map_err(|_| "升级包文件不存在或已失效".to_string())?;
+        if !candidate.starts_with(&allowed_root) || !candidate.is_file() {
+            return Err("已拦截非法的升级包路径".to_string());
+        }
+        let is_exe = candidate
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.eq_ignore_ascii_case("exe"))
+            .unwrap_or(false);
+        if !is_exe {
+            return Err("升级包必须为 .exe 文件".to_string());
+        }
+        // 简单校验 PE 文件头（MZ）
+        let mut magic = [0u8; 2];
+        let mut f = std::fs::File::open(&candidate).map_err(|e| format!("无法读取升级包: {e}"))?;
+        use std::io::Read;
+        f.read_exact(&mut magic).map_err(|_| "升级包文件损坏".to_string())?;
+        drop(f);
+        if &magic != b"MZ" {
+            return Err("升级包不是有效的 Windows 可执行文件".to_string());
+        }
+
+        // 先释放单实例互斥锁以便启动升级包；若用户在 UAC 中取消或启动失败，保留后端并重新持有互斥锁
+        if let Ok(mut guard) = state.instance_guard.lock() {
+            guard.take();
+        }
+
+        let exe_str = candidate
+            .to_string_lossy()
+            .trim_start_matches(r"\\?\")
+            .to_string();
+        let launch_res = unsafe { shell_execute_exe(&exe_str, "/SILENT /CLOSEAPPLICATIONS /SP-") };
+        if let Err(err) = launch_res {
+            if let Ok(mut guard) = state.instance_guard.lock() {
+                if let Some(reacquired) = single_instance::acquire() {
+                    *guard = Some(reacquired);
+                }
+            }
+            return Err(err);
+        }
+
+        stop_sidecar(&state);
+        app_handle.exit(0);
+        Ok(())
+    }
+}
+
 #[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
     let trimmed = url.trim();
@@ -407,6 +505,9 @@ mod single_instance {
     }
 
     pub struct InstanceGuard(*mut c_void);
+
+    unsafe impl Send for InstanceGuard {}
+    unsafe impl Sync for InstanceGuard {}
 
     impl Drop for InstanceGuard {
         fn drop(&mut self) {
@@ -529,7 +630,7 @@ mod single_instance {
 
 fn main() {
     // 严格单实例限制：若已有主窗口在运行，直接唤起并置顶已有窗口后退出
-    let _instance_guard = match single_instance::acquire() {
+    let instance_guard = match single_instance::acquire() {
         Some(guard) => guard,
         None => return,
     };
@@ -558,6 +659,7 @@ fn main() {
             initial_theme: init_ui.initial_theme,
             initial_ui_language: init_ui.initial_ui_language,
             child: Mutex::new(child),
+            instance_guard: Mutex::new(Some(instance_guard)),
         })
         .setup(|app| {
             // 兜底保护：若前端因异常未及时调用 show_main_window，最多等待 4 秒强制显示窗口
@@ -575,6 +677,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_backend_info,
             open_external_url,
+            apply_patch_and_exit,
             pick_open_file,
             pick_save_file,
             pick_gguf_file,

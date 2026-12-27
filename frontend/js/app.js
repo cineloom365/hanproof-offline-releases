@@ -25,6 +25,8 @@
     tutorialUrl: "https://cineloom365.com/articledetail.html?slug=hanproof-offline-guide",
     githubUrl: "https://github.com/cineloom365/hanproof-offline-releases",
     updateDownloadUrl: "",
+    updatePatchInfo: null,
+    updatePatchPath: "",
     settings: {
       ui_language: "zh-CN",
       theme: "system",
@@ -3393,17 +3395,133 @@
     $("aboutBlogBtn").addEventListener("click", () => window.LocalAPI.openExternalUrl(state.aboutBlogUrl || state.blogUrl));
     $("aboutTutorialBtn").addEventListener("click", () => window.LocalAPI.openExternalUrl(state.tutorialUrl));
     $("aboutRepoLink").addEventListener("click", () => window.LocalAPI.openExternalUrl(state.githubUrl));
+    let updatePollTimer = null;
+
+    function stopUpdatePolling() {
+      if (updatePollTimer) {
+        clearInterval(updatePollTimer);
+        updatePollTimer = null;
+      }
+    }
+
+    function formatBytesMb(bytes) {
+      return `${(Math.max(0, Number(bytes) || 0) / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    function renderPatchProgress(st) {
+      const wrap = $("updateProgressWrap");
+      const txt = $("updateProgressText");
+      const fill = $("updateProgressFill");
+      const cancelBtn = $("btnCancelUpdate");
+      const applyBtn = $("btnApplyUpdate");
+      const autoBtn = $("btnAutoUpdate");
+      if (!st || st.status === "idle") {
+        wrap.classList.add("hidden");
+        cancelBtn.classList.add("hidden");
+        applyBtn.classList.add("hidden");
+        return;
+      }
+      wrap.classList.remove("hidden");
+      const pct = Math.max(0, Math.min(100, Number(st.percent) || 0));
+      fill.style.width = `${pct}%`;
+      if (st.status === "downloading") {
+        autoBtn.disabled = true;
+        cancelBtn.classList.remove("hidden");
+        applyBtn.classList.add("hidden");
+        const sizeHint = st.total_bytes > 0
+          ? ` (${formatBytesMb(st.downloaded_bytes)} / ${formatBytesMb(st.total_bytes)})`
+          : ` (${formatBytesMb(st.downloaded_bytes)})`;
+        txt.textContent = `${t("upd_downloading")} ${pct}%${sizeHint}`;
+      } else if (st.status === "verifying") {
+        autoBtn.disabled = true;
+        cancelBtn.classList.add("hidden");
+        applyBtn.classList.add("hidden");
+        txt.textContent = t("upd_verifying");
+      } else if (st.status === "ready") {
+        stopUpdatePolling();
+        state.updatePatchPath = st.patch_path || "";
+        autoBtn.disabled = false;
+        autoBtn.classList.add("hidden");
+        cancelBtn.classList.add("hidden");
+        applyBtn.classList.remove("hidden");
+        txt.textContent = t("upd_ready_tip");
+      } else if (st.status === "cancelled") {
+        stopUpdatePolling();
+        autoBtn.disabled = false;
+        cancelBtn.classList.add("hidden");
+        applyBtn.classList.add("hidden");
+        txt.textContent = t("upd_cancelled");
+      } else if (st.status === "error") {
+        stopUpdatePolling();
+        autoBtn.disabled = false;
+        cancelBtn.classList.add("hidden");
+        applyBtn.classList.add("hidden");
+        txt.textContent = st.error || t("upd_failed");
+      }
+    }
+
+    function beginUpdatePolling() {
+      stopUpdatePolling();
+      updatePollTimer = setInterval(async () => {
+        try {
+          const st = await window.LocalAPI.getPatchStatus();
+          renderPatchProgress(st);
+        } catch (_err) {
+          stopUpdatePolling();
+        }
+      }, 250);
+    }
+
+    $("btnAutoUpdate").addEventListener("click", async () => {
+      if (!state.updatePatchInfo) return;
+      try {
+        const st = await window.LocalAPI.startPatchDownload(
+          state.updatePatchInfo.version,
+          state.updatePatchInfo.patch_url,
+          state.updatePatchInfo.patch_sha256
+        );
+        renderPatchProgress(st);
+        beginUpdatePolling();
+      } catch (err) {
+        renderPatchProgress({ status: "error", percent: 0, error: err.message });
+      }
+    });
+    $("btnCancelUpdate").addEventListener("click", async () => {
+      try {
+        const st = await window.LocalAPI.cancelPatchDownload();
+        renderPatchProgress(st);
+      } catch (_e) {}
+    });
+    $("btnApplyUpdate").addEventListener("click", async () => {
+      if (!state.updatePatchPath) return;
+      const ok = await showConfirmModal({ message: t("upd_confirm_apply") });
+      if (!ok) return;
+      try {
+        await window.LocalAPI.applyPatchAndExit(state.updatePatchPath);
+      } catch (err) {
+        showToast(err.message || t("upd_failed"));
+      }
+    });
     $("btnDownloadUpdate").addEventListener("click", () => {
       if (state.updateDownloadUrl && state.updateDownloadUrl.startsWith("https://")) {
         window.LocalAPI.openExternalUrl(state.updateDownloadUrl);
       }
     });
     $("btnCheckUpdate").addEventListener("click", async () => {
+      stopUpdatePolling();
       $("updateResult").textContent = t("upd_checking");
+      $("btnAutoUpdate").classList.add("hidden");
+      $("btnAutoUpdate").disabled = false;
       $("btnDownloadUpdate").classList.add("hidden");
       $("updateNotes").classList.add("hidden");
       $("updateNotes").textContent = "";
+      $("updateProgressWrap").classList.add("hidden");
+      $("btnCancelUpdate").classList.add("hidden");
+      $("btnApplyUpdate").classList.add("hidden");
+      $("updateProgressFill").style.width = "0%";
       state.updateDownloadUrl = "";
+      state.updatePatchInfo = null;
+      state.updatePatchPath = "";
       try {
         const res = await window.LocalAPI.checkUpdate();
         $("updateResult").textContent = res.message || "";
@@ -3412,6 +3530,16 @@
           if (dlUrl.startsWith("https://")) {
             state.updateDownloadUrl = dlUrl;
             $("btnDownloadUpdate").classList.remove("hidden");
+          }
+          const patchUrl = String(res.app_info.patch_url || "").trim();
+          const patchSha = String(res.app_info.patch_sha256 || "").trim();
+          if (patchUrl && patchSha) {
+            state.updatePatchInfo = {
+              version: String(res.app_info.version || "").trim(),
+              patch_url: patchUrl,
+              patch_sha256: patchSha,
+            };
+            $("btnAutoUpdate").classList.remove("hidden");
           }
           const notes = String(res.app_info.notes || "").trim();
           if (notes) {
