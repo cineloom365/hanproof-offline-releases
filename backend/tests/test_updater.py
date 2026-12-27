@@ -52,22 +52,22 @@ def test_blog_and_tutorial_urls():
 def test_check_for_update_newer_version():
     payload = {
         "app": {
-            "version": "v1.1.1",
-            "notes": "正式版本 v1.1.1：修复若干问题。",
+            "version": "v1.1.2",
+            "notes": "正式版本 v1.1.2：修复若干问题。",
             "download_url": f"{EXPECTED_PUBLIC_REPO}/releases/latest",
         }
     }
     with patch("urllib.request.urlopen", return_value=_mock_urlopen_json(payload)):
         res = github_updater.check_for_update()
     assert res["has_app_update"] is True
-    assert res["current_version"] == "1.1.0"
-    assert res["message"] == "发现新版本 v1.1.1"
-    assert res["app_info"]["notes"] == "正式版本 v1.1.1：修复若干问题。"
+    assert res["current_version"] == "1.1.1"
+    assert res["message"] == "发现新版本 v1.1.2"
+    assert res["app_info"]["notes"] == "正式版本 v1.1.2：修复若干问题。"
     assert res["app_info"]["download_url"] == f"{EXPECTED_PUBLIC_REPO}/releases/latest"
 
 
 def test_check_for_update_same_and_older_version():
-    for ver in ("1.1.0", "1.0.9"):
+    for ver in ("1.1.1", "1.1.0"):
         payload = {"app": {"version": ver, "notes": "非更新版本"}}
         with patch("urllib.request.urlopen", return_value=_mock_urlopen_json(payload)):
             res = github_updater.check_for_update()
@@ -77,7 +77,7 @@ def test_check_for_update_same_and_older_version():
 
 def test_check_for_update_sanitizes_unsafe_or_missing_download_url():
     for bad_url in ("http://example.com/evil.exe", "javascript:alert(1)", "", None):
-        app_entry = {"version": "1.1.2", "notes": "回退校验"}
+        app_entry = {"version": "1.1.3", "notes": "回退校验"}
         if bad_url is not None:
             app_entry["download_url"] = bad_url
         with patch("urllib.request.urlopen", return_value=_mock_urlopen_json({"app": app_entry})):
@@ -138,12 +138,12 @@ def test_release_workflow_and_frontend_urls_in_sync():
 
 
 def test_patch_url_and_sha256_validation():
-    good_url = f"{EXPECTED_PUBLIC_REPO}/releases/download/v1.1.1/hanproof-offline-update.exe"
+    good_url = f"{EXPECTED_PUBLIC_REPO}/releases/download/v1.1.2/hanproof-offline-update.exe"
     good_sha = "a" * 64
     assert github_updater.is_allowed_patch_url(good_url) is True
     assert github_updater.is_allowed_patch_url("http://127.0.0.1:8080/update.exe") is True
     assert github_updater.is_allowed_patch_url("https://evil.example.com/update.exe") is False
-    assert github_updater.is_allowed_patch_url(f"{EXPECTED_PUBLIC_REPO}/releases/download/v1.1.1/a.zip") is False
+    assert github_updater.is_allowed_patch_url(f"{EXPECTED_PUBLIC_REPO}/releases/download/v1.1.2/a.zip") is False
     assert github_updater.is_allowed_patch_url(f"{good_url}?x=1") is False
 
     assert github_updater.is_valid_sha256(good_sha) is True
@@ -155,8 +155,8 @@ def test_patch_url_and_sha256_validation():
 def test_check_for_update_filters_invalid_patch_fields():
     valid_payload = {
         "app": {
-            "version": "1.1.1",
-            "patch_url": f"{EXPECTED_PUBLIC_REPO}/releases/download/v1.1.1/hanproof-offline-update.exe",
+            "version": "1.1.2",
+            "patch_url": f"{EXPECTED_PUBLIC_REPO}/releases/download/v1.1.2/hanproof-offline-update.exe",
             "patch_sha256": "b" * 64,
         }
     }
@@ -167,7 +167,7 @@ def test_check_for_update_filters_invalid_patch_fields():
 
     bad_payload = {
         "app": {
-            "version": "1.1.1",
+            "version": "1.1.2",
             "patch_url": "https://evil.example.com/p.exe",
             "patch_sha256": "b" * 64,
         }

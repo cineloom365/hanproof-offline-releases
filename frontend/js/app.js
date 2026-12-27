@@ -2686,7 +2686,7 @@
       try {
         const h = await window.LocalAPI.health();
         seenHealth = h;
-        const ver = h.app_version || "1.1.0";
+        const ver = h.app_version || "1.1.1";
         $("aboutAppVer").textContent = ver;
         const statusVer = $("statusVersion");
         if (statusVer) statusVer.textContent = `v${ver}`;

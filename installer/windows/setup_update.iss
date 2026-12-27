@@ -3,7 +3,7 @@
 ; 仅用于已安装过完整版（hanproof-offline.exe）的老用户覆盖升级；新用户请使用 setup.iss。
 #define MyAppName "简校·离线版"
 #define MyAppInstallFolder "hanproof-offline"
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.1.1"
 #define MyAppPublisher "cineloom365"
 #define MyAppURL "https://cineloom365.com"
 #define MyAppExeName "SpellCheckerApp.exe"

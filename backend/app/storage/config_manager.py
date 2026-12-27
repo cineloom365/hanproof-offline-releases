@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 APP_DIR_NAME = "SpellCheckerApp"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.1.1"
 
 DEFAULT_CONFIG: Dict[str, Any] = {
     "app_settings": {
